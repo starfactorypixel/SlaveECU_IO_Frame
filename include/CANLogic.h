@@ -1,9 +1,9 @@
 #pragma once
 #include <CANLibrary.h>
-#include "CanObj/CanBlockInfo.hpp"
-#include "CanObj/CanBlockCfg.hpp"
-#include "CanObj/CanCtrlParam.hpp"
-#include "CanObj/CanInfoParam.hpp"
+#include <CanObj/CanBlockInfo.hpp>
+#include <CanObj/CanBlockCfg.hpp>
+#include <CanObj/CanCtrlParam.hpp>
+#include <CanObj/CanInfoParamPtr.hpp>
 #include <CanObj/CanStreamObj.hpp>
 #include "CANFunc.h"
 #include <DrakePinD.hpp>
@@ -25,9 +25,9 @@ namespace CANLib
 
 	CanCtrlParam<uint8_t> obj_suspension_mode(CAN_BASE_ID+4, Suspension::ChangeMode, Suspension::GetMode);
 	CanCtrlParam<uint8_t> obj_suspension_value(CAN_BASE_ID+5, Suspension::ChangeValue, Suspension::GetValue);
-	CanInfoParam<uint16_t> obj_suspension_pressure(CAN_BASE_ID+6, 500, &Suspension::pressure_value);
+	CanInfoParamPtr<uint16_t> obj_suspension_pressure(CAN_BASE_ID+6, 500, &Suspension::pressure_value);
 	
-	CanStreamObj<int8_t, 16> obj_temperature(CAN_BASE_ID+7);
+	CanStreamObj<int8_t, 16> obj_temperature(CAN_BASE_ID+7, OneWireTSensor::NO_VALID_TEMP8);
 
 	void CAN_Enable()
 	{
