@@ -14,20 +14,19 @@ extern bool HAL_CAN_Send(can_object_id_t id, uint8_t *data, uint8_t length);
 namespace CANLib
 {
 	static constexpr uint8_t CFG_CANObjectsCount = 6;
-	static constexpr uint16_t CAN_BASE_ID = 0x0240;
 	
 	DrakePinD can_rs({GPIOA, GPIO_PIN_15}, DrakePin::OutputOpenDrain, DrakePin::High);
 	
 	CANManager<CFG_CANObjectsCount> can_manager(&HAL_CAN_Send, &HAL_GetTick, &OnInterruptCtrl);
 	
-	CanBlockInfo obj_block_info(CAN_BASE_ID+0, OnStaticInfoReq, OnDynamicInfoReq);
-	CanBlockCfg obj_block_cfg(CAN_BASE_ID+1, OnCfgSaveReset, block_cfg_table, block_cfg_table_count);
+	CanBlockInfo obj_block_info(OnStaticInfoReq, OnDynamicInfoReq);
+	CanBlockCfg obj_block_cfg(OnCfgSaveReset, block_cfg_table, block_cfg_table_count);
 
-	CanCtrlParam<uint8_t> obj_suspension_mode(CAN_BASE_ID+4, Suspension::ChangeMode, Suspension::GetMode);
-	CanCtrlParam<uint8_t> obj_suspension_value(CAN_BASE_ID+5, Suspension::ChangeValue, Suspension::GetValue);
-	CanInfoParamPtr<uint16_t> obj_suspension_pressure(CAN_BASE_ID+6, 500, &Suspension::pressure_value);
+	CanCtrlParam<uint8_t> obj_suspension_mode(Suspension::ChangeMode, Suspension::GetMode);
+	CanCtrlParam<uint8_t> obj_suspension_value(Suspension::ChangeValue, Suspension::GetValue);
+	CanInfoParamPtr<uint16_t> obj_suspension_pressure(500, &Suspension::pressure_value);
 	
-	CanStreamObj<int8_t, 16> obj_temperature(CAN_BASE_ID+7, OneWireTSensor::NO_VALID_TEMP8);
+	CanStreamObj<int8_t, 16> obj_temperature(OneWireTSensor::NO_VALID_TEMP8);
 
 	void CAN_Enable()
 	{
@@ -53,12 +52,14 @@ namespace CANLib
 	{
 		can_rs.Init();
 
-		can_manager.AddObject(obj_block_info);
-		can_manager.AddObject(obj_block_cfg);
-		can_manager.AddObject(obj_suspension_mode);
-		can_manager.AddObject(obj_suspension_value);
-		can_manager.AddObject(obj_suspension_pressure);
-		can_manager.AddObject(obj_temperature);
+		uint16_t CAN_BASE_ID = 0x0240;
+
+		can_manager.AddObject(CAN_BASE_ID +  0, obj_block_info);
+		can_manager.AddObject(CAN_BASE_ID +  1, obj_block_cfg);
+		can_manager.AddObject(CAN_BASE_ID +  4, obj_suspension_mode);
+		can_manager.AddObject(CAN_BASE_ID +  5, obj_suspension_value);
+		can_manager.AddObject(CAN_BASE_ID +  6, obj_suspension_pressure);
+		can_manager.AddObject(CAN_BASE_ID +  7, obj_temperature);
 		
 		CAN_Enable();
 		
@@ -74,5 +75,5 @@ namespace CANLib
 	}
 }
 
-IBlockInfoSender &BlockInfoSender = CANLib::obj_block_info;
-ICanStream &CanTempStream = CANLib::obj_temperature;
+ICanBlockInfo &ICanBlockInfoObj = CANLib::obj_block_info;
+ICanStream &ICanStreamTempObj = CANLib::obj_temperature;

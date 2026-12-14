@@ -1,9 +1,9 @@
 #pragma once
 #include <PowerOutV2.h>
-//#include <CanObj/IBlockInfoSender.hpp>
+#include <CanObj/ICanBlockInfo.hpp>
 #include <CUtils.h>
 
-//extern IBlockInfoSender &BlockInfoSender;
+extern ICanBlockInfo &ICanBlockInfoObj;
 
 namespace Outputs
 {
@@ -43,7 +43,7 @@ namespace Outputs
 	void OnCurrentLimit(uint8_t port, uint16_t current)
 	{
 		//CANLib::SoftEventOutputs(CANLib::EVENT_CURR_LIMIT, port, current);
-		//BlockInfoSender.SendErrorMsg(port, 10, current);
+		//ICanBlockInfoObj.SendErrorMsg(port, 10, current);
 	}
 
 
