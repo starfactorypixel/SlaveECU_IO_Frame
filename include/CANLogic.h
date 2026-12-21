@@ -3,7 +3,7 @@
 #include <CanObj/CanBlockInfo.hpp>
 #include <CanObj/CanBlockCfg.hpp>
 #include <CanObj/CanCtrlParam.hpp>
-#include <CanObj/CanInfoParamPtr.hpp>
+#include <CanObj/CanInfoParamFunc.hpp>
 #include <CanObj/CanStreamObj.hpp>
 #include "CANFunc.h"
 #include <DrakePinD.hpp>
@@ -22,10 +22,10 @@ namespace CANLib
 	CanBlockInfo obj_block_info(OnStaticInfoReq, OnDynamicInfoReq);
 	CanBlockCfg obj_block_cfg(OnCfgSaveReset, block_cfg_table, block_cfg_table_count);
 
-	CanCtrlParam<uint8_t> obj_suspension_mode(Suspension::ChangeMode, Suspension::GetMode);
-	CanCtrlParam<uint8_t> obj_suspension_value(Suspension::ChangeValue, Suspension::GetValue);
-	CanInfoParamPtr<uint16_t> obj_suspension_pressure(500, &Suspension::pressure_value);
-	
+	CanCtrlParam<uint8_t> obj_suspension_mode(Suspension::SetMode, Suspension::GetMode);
+	CanCtrlParam<uint16_t> obj_suspension_value(Suspension::SetValue, Suspension::GetValue);
+	CanInfoParamFunc<uint16_t> obj_suspension_pressure(500, Suspension::GetPressure);
+
 	CanStreamObj<int8_t, 16> obj_temperature(OneWireTSensor::NO_VALID_TEMP8);
 
 	void CAN_Enable()
@@ -60,7 +60,7 @@ namespace CANLib
 		can_manager.AddObject(CAN_BASE_ID +  5, obj_suspension_value);
 		can_manager.AddObject(CAN_BASE_ID +  6, obj_suspension_pressure);
 		can_manager.AddObject(CAN_BASE_ID +  7, obj_temperature);
-		
+
 		CAN_Enable();
 		
 		return;

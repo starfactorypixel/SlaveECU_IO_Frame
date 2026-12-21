@@ -7,11 +7,6 @@
 
 extern ADC_HandleTypeDef hadc2;
 
-namespace Suspension
-{
-	void OnSensorRead(uint16_t value);
-}
-
 namespace Analog
 {
 	uint16_t OnMuxRequest(uint8_t address);
@@ -46,6 +41,17 @@ namespace Analog
 		return mux.Get(port);
 	}
 
+	// Значение порта мультиплексора в милливольтах, с учётом делителя напряжения.
+	// PORT_IN1..PORT_IN8 - делитель входа (VoltCalcIn), PORT_VIN - делитель питания (VoltCalc).
+	// Для PORT_NTC результат не имеет физического смысла (термистор, нужен пересчёт в температуру).
+	uint16_t GetMuxMv(port_mux_t port)
+	{
+		const uint16_t adc = mux.Get(port);
+		const uint32_t mv = (port == PORT_VIN) ? VoltCalc.GetmV(adc) : VoltCalcIn.GetmV(adc);
+
+		return (uint16_t)mv;
+	}
+
 	
 	
 	uint16_t OnMuxRequest(uint8_t address)
@@ -71,8 +77,6 @@ namespace Analog
 			}
 			case 4:
 			{
-				Suspension::OnSensorRead(value);
-
 				break;
 			}
 			case 5:

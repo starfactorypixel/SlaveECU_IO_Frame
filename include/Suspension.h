@@ -3,223 +3,242 @@
 
 namespace Suspension
 {
-	static constexpr uint16_t HYST_PRESSURE = 50;
-	//static constexpr uint16_t COMP_TIMEOUT = 2 * 60;
-	static constexpr uint32_t TICK_TIME = 100;
+	// Гистерезис давления, кПа.
+	// Компрессор включается при давлении ниже (цель - HYST_PRESSURE),
+	// спускной клапан при давлении выше (цель + HYST_PRESSURE).
+	// Выходы выключаются при достижении цели.
+	static constexpr uint16_t HYST_PRESSURE = 40;
 
-	auto *CFG = &Config::config.data.suspension;
+	// Период основного цикла логики, мс
+	static constexpr uint32_t TICK_TIME = 64;
+
+	// Режим работы (значение в конфиге и по CAN):
+	// 0 - выкл, 1..3 - выбор пресета (обновляет целевое давление),
+	// 255 - ручное управление (цель задаётся вручную).
+	// Значения последовательные, без битовых флагов.
+	// При изменении количества пресетов поправить MODE_PRESET_*.
+	enum mode_t : uint8_t
+	{
+		MODE_OFF = 0,
+		MODE_PRESET_1 = 1,
+		MODE_PRESET_2 = 2,
+		MODE_PRESET_3 = 3,
+		MODE_MANUAL = 255,
+	};
+
+	auto &CFG = Config::Obj().suspension;
 
 
 	enum state_t : uint8_t
 	{
 		STATE_NONE = 0,
 		STATE_COMPRESSOR_ON,
-		STATE_COMPRESSOR_OFF,
 		STATE_DRAINVALVE_ON,
-		STATE_DRAINVALVE_OFF,
 	};
-	
-	enum mode_t : uint8_t
-	{
-		MODE_OFF = 0,
-		MODE_PRESET_1 = (1 << 0),
-		MODE_PRESET_2 = (1 << 1),
-		MODE_PRESET_3 = (1 << 2),
-		MODE_CUSTOM = (1 << 7)
-	};
-	
+
 	state_t state = STATE_NONE;
-	//mode_t mode = MODE_OFF;
-	//uint16_t pressure = 0;
-	//uint16_t target_pressure = 0;
-	uint16_t compressor_timeout = 0;
 
+	// Время непрерывной работы компрессора, мс
+	uint32_t compressor_run_ms = 0;
+
+	// Усреднённое давление с датчика, кПа
 	MovingAverage<uint16_t, uint32_t, 3> pressure_average;
-	uint16_t pressure_value = 0;
 
 
+	// Прочитать текущее давление с датчика, кПа
+	uint16_t ReadPressure()
+	{
+		const uint16_t zero_mv = CFG.sensor_zero_mv;
+		const uint16_t span_mv = CFG.sensor_span_mv;
+		const uint16_t span_kpa = CFG.sensor_span_kpa;
 
-	// Получить значение датчка давления
+		if(span_mv == 0) return 0; // защита от вырожденной калибровки
+
+		uint16_t value_mv = Analog::GetMuxMv(Analog::PORT_IN4);
+
+		const uint32_t value = (value_mv > zero_mv) ? (value_mv - zero_mv) : 0;
+		if(value >= span_mv) return span_kpa;
+
+		return (uint16_t)((value * span_kpa + span_mv / 2) / span_mv);
+	}
+
+	// Текущее давление с датчика, кПа (с усреднением)
 	uint16_t GetPressure()
 	{
-		return Analog::GetMuxValue(Analog::PORT_IN4);
+		return pressure_average.Get();
 	}
-	
+
 	// Управление компрессором
-	void CompressorCtrl(uint8_t state)
+	void CompressorCtrl(bool on)
 	{
-		PowerOutBase::state_t ns = (state) ? PowerOutBase::STATE_ON : PowerOutBase::STATE_OFF;
+		PowerOutBase::state_t ns = (on) ? PowerOutBase::STATE_ON : PowerOutBase::STATE_OFF;
 		Outputs::ports.CtrlWrite(Outputs::PORT_Hi, ns);
-		
+
 		return;
 	}
 
 	// Управление спускным клапаном
-	void DrainValveCrtl(uint8_t state)
+	void DrainValveCtrl(bool on)
 	{
-		PowerOutBase::state_t ns = (state) ? PowerOutBase::STATE_ON : PowerOutBase::STATE_OFF;
+		PowerOutBase::state_t ns = (on) ? PowerOutBase::STATE_ON : PowerOutBase::STATE_OFF;
 		Outputs::ports.CtrlWrite(Outputs::PORT_1, ns);
 
 		return;
 	}
 
+	// Корректное значение режима: 0, 1..3 (пресеты), 255 (ручной)
+	bool IsValidMode(uint8_t mode)
+	{
+		return (mode == MODE_OFF) || (mode == MODE_MANUAL) ||
+		       (mode >= MODE_PRESET_1 && mode <= sizeofarray(CFG.presets));
+	}
+
+	// Смена режима работы.
+	// Пресет обновляет целевое давление, выкл/ручной - не меняют.
+	// Недопустимые значения игнорируются.
 	void OnChangeMode(mode_t new_mode)
 	{
-		CFG->mode = new_mode;
-		
-		switch(new_mode)
+		if(!IsValidMode((uint8_t)new_mode)) return;
+
+		if(new_mode >= MODE_PRESET_1 && new_mode <= sizeofarray(CFG.presets))
 		{
-			case MODE_OFF:
-			{
-				//target_pressure = CFG.pressure_target;
-				
-				break;
-			}
-			case MODE_PRESET_1:
-			{
-				CFG->pressure_target = CFG->presets[0];
-				
-				break;
-			}
-			case MODE_PRESET_2:
-			{
-				CFG->pressure_target = CFG->presets[1];
-				
-				break;
-			}
-			case MODE_PRESET_3:
-			{
-				CFG->pressure_target = CFG->presets[2];
-				
-				break;
-			}
-			case MODE_CUSTOM:
-			{
-				//target_pressure = CFG.pressure_target;
-				
-				break;
-			}
-			default:
-			{
-				break;
-			}
+			CFG.pressure_target = CFG.presets[new_mode - MODE_PRESET_1];
 		}
-		
+
+		CFG.mode = new_mode;
+
 		return;
 	}
 
-	void OnChangeValue(uint8_t value)
+	// Установка целевого давления, кПа
+	void OnChangeValue(uint16_t value_kpa)
 	{
-		CFG->pressure_target = map<uint16_t>(value, 0, 255, 0, CFG->presets[sizeofarray(CFG->presets)-1]);
-		
-		return;
-	}
+		CFG.pressure_target = value_kpa;
 
-	void OnSensorRead(uint16_t value)
-	{
-		pressure_average.Push(value);
-		pressure_value = pressure_average.Get();
-		
 		return;
 	}
 
 
 	// Команды управления через CAN //
 
-	void ChangeMode(uint8_t fId, uint8_t value)
+	void SetMode(uint8_t fId, uint8_t value)
 	{
-		if(fId != 1) return;
+		if(fId != 1) return; // только CAN_FUNC_SET_IN
 		return OnChangeMode((mode_t)value);
 	}
 
 	uint8_t GetMode()
 	{
-		return CFG->mode;
-	}
-	
-	void ChangeValue(uint8_t fId, uint8_t value)
-	{
-		if(fId != 1) return;
-		if(CFG->mode == MODE_CUSTOM)
-		{
-			OnChangeValue(value);
-		}
-		else
-		{
-			// Нельзя мнять давление когда выбран присет. Переделать чтобы было можно - чтобы режим менялся на CUSTOM
-		}
+		return CFG.mode;
 	}
 
-	uint8_t GetValue()
+	// Ручное изменение давления разрешено только в ручном режиме (MODE_MANUAL).
+	// В режимах пресета значение игнорируется - сначала нужно вручную
+	// перейти в MODE_MANUAL.
+	void SetValue(uint8_t fId, uint16_t value_kpa)
 	{
-		return map<uint16_t>(CFG->pressure_target, 0, CFG->presets[sizeofarray(CFG->presets)-1], 0, 255);
+		if(fId != 1) return; // только CAN_FUNC_SET_IN
+		if(CFG.mode != MODE_MANUAL) return;
+
+		OnChangeValue(value_kpa);
+	}
+
+	uint16_t GetValue()
+	{
+		return CFG.pressure_target;
 	}
 
 	//  //
 
-	
-	
-	
+
 	inline void Setup()
 	{
-		OnChangeMode( (mode_t)CFG->mode );
-		pressure_average.Set( CFG->pressure_target );
-		
+		// Восстановление режима из конфигурации (мусор -> безопасный выкл)
+		uint8_t mode = CFG.mode;
+		if(!IsValidMode(mode)) mode = MODE_OFF;
+
+		OnChangeMode((mode_t)mode);
+
+		// Стартовое значение фильтра - текущее давление с датчика
+		pressure_average.Set(ReadPressure());
+
 		return;
 	}
-	
+
 	inline void Loop(uint32_t &current_time)
 	{
 		static uint32_t last_tick_logic = 0;
 		if(current_time - last_tick_logic > TICK_TIME)
 		{
+			// Реальное время с прошлого цикла логики, мс
+			const uint32_t elapsed_ms = current_time - last_tick_logic;
 			last_tick_logic = current_time;
 
-			if(CFG->mode != MODE_OFF)
+			pressure_average.Push(ReadPressure());
+
+			if(CFG.mode != MODE_OFF)
 			{
-				if( pressure_average.Get() > CFG->pressure_target + HYST_PRESSURE )
+				const uint16_t pressure = GetPressure();
+				const uint16_t target = CFG.pressure_target;
+
+				// Аварийное отключение, если компрессор работает слишком долго.
+				// Время считается непрерывно, пока компрессор включён.
+				bool emergency = false;
+				if(state == STATE_COMPRESSOR_ON)
 				{
+					compressor_run_ms += elapsed_ms;
+
+					if(compressor_run_ms >= CFG.compressor_max_run_ms)
+						emergency = true;
+				}
+
+				if(emergency)
+				{
+					CompressorCtrl(false);
+					DrainValveCtrl(false);
+
+					compressor_run_ms = 0;
+					state = STATE_NONE;
+					CFG.mode = MODE_OFF;
+
+					// TODO: CANEvent - компрессор работал слишком долго и был отключён
+				}
+				else if(pressure > target + HYST_PRESSURE)
+				{
+					// Давление выше цели - стравливаем через спускной клапан
 					if(state != STATE_DRAINVALVE_ON)
 					{
-						CompressorCtrl(0);
-						DrainValveCrtl(1);
+						CompressorCtrl(false);
+						DrainValveCtrl(true);
 
-						compressor_timeout = 0;
 						state = STATE_DRAINVALVE_ON;
 					}
 				}
-				else if( pressure_average.Get() + (HYST_PRESSURE / 2) < CFG->pressure_target )
+				else if(pressure + HYST_PRESSURE < target)
 				{
+					// Давление ниже цели - накачиваем компрессором
 					if(state != STATE_COMPRESSOR_ON)
 					{
-						CompressorCtrl(1);
-						DrainValveCrtl(0);
+						CompressorCtrl(true);
+						DrainValveCtrl(false);
 
+						compressor_run_ms = 0;
 						state = STATE_COMPRESSOR_ON;
-					}
-					else
-					{
-						if(++compressor_timeout == CFG->compressor_runtime * (1000 / TICK_TIME))
-						{
-							CFG->mode = MODE_OFF;
-
-							// CANEvent что компрессор работал долго и вырубился
-						}
 					}
 				}
 				else
 				{
-					if(state == STATE_COMPRESSOR_ON && pressure_average.Get() >= CFG->pressure_target + (HYST_PRESSURE / 2))
+					// Зона гистерезиса - доводим давление до цели и выключаем выходы
+					if(state == STATE_COMPRESSOR_ON && pressure >= target)
 					{
-						CompressorCtrl(0);
+						CompressorCtrl(false);
 
-						compressor_timeout = 0;
 						state = STATE_NONE;
 					}
-					
-					if(state == STATE_DRAINVALVE_ON && pressure_average.Get() <= CFG->pressure_target + HYST_PRESSURE)
+
+					if(state == STATE_DRAINVALVE_ON && pressure <= target)
 					{
-						DrainValveCrtl(0);
+						DrainValveCtrl(false);
 
 						state = STATE_NONE;
 					}
@@ -228,17 +247,17 @@ namespace Suspension
 			else
 			{
 				if(state == STATE_COMPRESSOR_ON)
-					CompressorCtrl(0);
-				
+					CompressorCtrl(false);
+
 				if(state == STATE_DRAINVALVE_ON)
-					DrainValveCrtl(0);
+					DrainValveCtrl(false);
 
 				state = STATE_NONE;
 			}
 		}
-		
+
 		current_time = HAL_GetTick();
-		
+
 		return;
 	}
 };

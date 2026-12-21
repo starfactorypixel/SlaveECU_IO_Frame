@@ -39,14 +39,13 @@ namespace CANLib
 
 	static const CanBlockCfg::config_item_t block_cfg_table[] =
 	{
-/*
-		{1, sizeof(uint16_t), &Config::obj.body.in1.interval_ms},
-		{2, sizeof(uint16_t), &Config::obj.body.in2.interval_ms},
-		{3, sizeof(uint16_t), &Config::obj.body.in3.interval_ms},
-		{4, sizeof(uint16_t), &Config::obj.body.in4.interval_ms},
-		{5, sizeof(uint16_t), &Config::obj.body.in5.interval_ms},
-		{6, sizeof(uint16_t), &Config::obj.body.in6.interval_ms},
-*/
+		{16, sizeof(uint16_t), &Config::Obj().suspension.presets[0]},
+		{17, sizeof(uint16_t), &Config::Obj().suspension.presets[1]},
+		{18, sizeof(uint16_t), &Config::Obj().suspension.presets[2]},
+		{19, sizeof(uint32_t), &Config::Obj().suspension.compressor_max_run_ms},
+		{20, sizeof(uint16_t), &Config::Obj().suspension.sensor_zero_mv},
+		{21, sizeof(uint16_t), &Config::Obj().suspension.sensor_span_mv},
+		{22, sizeof(uint16_t), &Config::Obj().suspension.sensor_span_kpa},
 	};
 	static constexpr uint8_t block_cfg_table_count = sizeofarray(block_cfg_table);
 	
