@@ -20,7 +20,7 @@ namespace CANLib
 	CANManager<CFG_CANObjectsCount> can_manager(&HAL_CAN_Send, &HAL_GetTick, &OnInterruptCtrl);
 	
 	CanBlockInfo obj_block_info(OnStaticInfoReq, OnDynamicInfoReq);
-	CanBlockCfg obj_block_cfg(OnCfgSaveReset, block_cfg_table, block_cfg_table_count);
+	CanBlockCfg obj_block_cfg(block_cfg_table, block_cmd_table);
 
 	CanCtrlParam<uint8_t> obj_suspension_mode(Suspension::SetMode, Suspension::GetMode);
 	CanCtrlParam<uint16_t> obj_suspension_value(Suspension::SetValue, Suspension::GetValue);

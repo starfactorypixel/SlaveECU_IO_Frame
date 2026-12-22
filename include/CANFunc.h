@@ -37,21 +37,20 @@ namespace CANLib
 		return;
 	}
 
-	static const CanBlockCfg::config_item_t block_cfg_table[] =
+	static const CanBlockCfg::cfg_item_t block_cfg_table[] = 
 	{
-		{16, sizeof(uint16_t), &Config::Obj().suspension.presets[0]},
-		{17, sizeof(uint16_t), &Config::Obj().suspension.presets[1]},
-		{18, sizeof(uint16_t), &Config::Obj().suspension.presets[2]},
-		{19, sizeof(uint32_t), &Config::Obj().suspension.compressor_max_run_ms},
-		{20, sizeof(uint16_t), &Config::Obj().suspension.sensor_zero_mv},
-		{21, sizeof(uint16_t), &Config::Obj().suspension.sensor_span_mv},
-		{22, sizeof(uint16_t), &Config::Obj().suspension.sensor_span_kpa},
+		{16, &Config::Obj().suspension.presets[0]},
+		{17, &Config::Obj().suspension.presets[1]},
+		{18, &Config::Obj().suspension.presets[2]},
+		{19, &Config::Obj().suspension.compressor_max_run_ms},
+		{20, &Config::Obj().suspension.sensor_zero_mv},
+		{21, &Config::Obj().suspension.sensor_span_mv},
+		{22, &Config::Obj().suspension.sensor_span_kpa},
 	};
-	static constexpr uint8_t block_cfg_table_count = sizeofarray(block_cfg_table);
 	
-	void OnCfgSaveReset()
+	static const CanBlockCfg::cmd_item_t block_cmd_table[] = 
 	{
-		return;
-	}
-	
+		{1, [](uint8_t cmd_id){ Config::Commit(); } },
+	};
+
 };
